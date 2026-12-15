@@ -1,551 +1,556 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clinical Telemetry System - Secure Portal</title>
-    
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Realtime BP Monitor — Continuous vs. Traditional Care</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --border: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --violet: #a78bfa;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+    }
 
-    <style>
-        :root {
-            --bg-color: #0a0f0d;
-            --panel-bg: #111815;
-            --grid-color: #1a2922;
-            --ecg-glow: #00ff88;
-            --ecg-offline: #22332a;
-            --text-gray: #7a8c83;
-            --num-bp: #ffb703;
-            --num-pulse: #00e5ff;
-            --alert-red: #ff4d4d;
-        }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #132238 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
 
-        body {
-            background-color: var(--bg-color);
-            font-family: 'Courier New', Courier, monospace;
-            color: #ffffff;
-            padding: 20px;
-            overflow-x: hidden;
-            height: 100vh;
-        }
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
 
-        #login-container {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background-color: var(--bg-color);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            z-index: 9999;
-        }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(135deg, #172554 0%, var(--panel) 70%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
 
-        .login-card {
-            background-color: var(--panel-bg);
-            border: 2px solid var(--grid-color);
-            border-radius: 6px;
-            padding: 40px;
-            width: 100%;
-            max-width: 420px;
-            box-shadow: 0 0 30px rgba(0,0,0,0.7);
-        }
+    .brand-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-        .login-card h2 {
-            font-size: 1.3rem;
-            letter-spacing: 2px;
-            margin-bottom: 5px;
-            color: #e2e8f0;
-            text-align: center;
-        }
+    .pulse-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+      animation: pulse 1.4s infinite;
+    }
 
-        .login-card p {
-            font-size: 0.75rem;
-            color: var(--text-gray);
-            text-align: center;
-            margin-bottom: 30px;
-            text-transform: uppercase;
-        }
+    .pulse-dot.offline {
+      background: var(--rose);
+      box-shadow: 0 0 10px var(--rose);
+      animation: none;
+    }
 
-        .input-group {
-            margin-bottom: 20px;
-        }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
 
-        .input-group label {
-            display: block;
-            font-size: 0.8rem;
-            color: var(--text-gray);
-            margin-bottom: 5px;
-            letter-spacing: 1px;
-        }
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
 
-        .input-group input {
-            width: 100%;
-            background-color: #050807;
-            border: 1px solid var(--grid-color);
-            padding: 12px;
-            color: #fff;
-            font-family: monospace;
-            font-size: 1rem;
-            border-radius: 4px;
-            outline: none;
-        }
+    .status-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--cyan);
+    }
 
-        .input-group input:focus {
-            border-color: var(--ecg-glow);
-        }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
 
-        .login-btn {
-            width: 100%;
-            background-color: transparent;
-            border: 1px solid var(--ecg-glow);
-            color: var(--ecg-glow);
-            padding: 14px;
-            font-family: monospace;
-            font-weight: bold;
-            font-size: 1rem;
-            cursor: pointer;
-            border-radius: 4px;
-            letter-spacing: 2px;
-            transition: all 0.3s ease;
-        }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    }
 
-        .login-btn:hover {
-            background-color: var(--ecg-glow);
-            color: var(--bg-color);
-            box-shadow: 0 0 15px rgba(0,255,136,0.4);
-        }
+    .card-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
 
-        #login-error {
-            color: var(--alert-red);
-            font-size: 0.8rem;
-            margin-top: 15px;
-            text-align: center;
-            display: none;
-        }
+    .kpi-value {
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--cyan);
+    }
 
-        #main-dashboard {
-            display: none; 
-            max-width: 1600px;
-            margin: 0 auto;
-        }
+    .kpi-value.violet { color: var(--violet); }
+    .kpi-value.emerald { color: var(--emerald); }
+    .kpi-value.amber { color: var(--amber); }
+    .kpi-value.rose { color: var(--rose); }
 
-        header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 2px solid var(--grid-color);
-            padding-bottom: 10px;
-            margin-bottom: 20px;
-        }
+    .kpi-meta {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
 
-        .system-title h1 { font-size: 1.4rem; letter-spacing: 2px; color: #e2e8f0; }
-        .system-title p { font-size: 0.8rem; color: var(--text-gray); }
+    .main-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
 
-        .status-badge {
-            padding: 6px 12px;
-            border-radius: 3px;
-            font-size: 0.8rem;
-            font-weight: bold;
-            letter-spacing: 1px;
-            background: #221a1a;
-            color: var(--alert-red);
-            border: 1px solid #442222;
-        }
+    @media (max-width: 900px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
 
-        .status-badge.online {
-            background: #12221a;
-            color: var(--ecg-glow);
-            border: 1px solid #1a442d;
-        }
+    .chart-box {
+      position: relative;
+      min-height: 320px;
+    }
 
-        .status-badge.cooldown {
-            background: #2b200d;
-            color: var(--num-bp);
-            border: 1px solid #523e1a;
-        }
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 10px;
+    }
 
-        .monitor-grid {
-            display: grid;
-            grid-template-columns: 3fr 1fr;
-            gap: 20px;
-        }
+    .input-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
 
-        .waveform-container {
-            background-color: var(--panel-bg);
-            border: 1px solid var(--grid-color);
-            border-radius: 4px;
-            padding: 10px;
-            position: relative;
-        }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
 
-        .panel-label {
-            font-size: 0.8rem;
-            color: var(--text-gray);
-            margin-bottom: 5px;
-            letter-spacing: 1px;
-        }
+    input:focus { border-color: var(--cyan); }
 
-        canvas {
-            width: 100%;
-            height: 450px;
-            background-color: #050807;
-            border-radius: 2px;
-        }
+    button {
+      padding: 10px 14px;
+      border-radius: 9px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
 
-        .vitals-sidebar {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-        }
+    button:active { transform: scale(0.98); }
 
-        .vital-card {
-            background-color: var(--panel-bg);
-            border: 1px solid var(--grid-color);
-            border-radius: 4px;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            min-height: 215px;
-        }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+    }
 
-        .vital-card .card-header {
-            display: flex;
-            justify-content: space-between;
-            color: var(--text-gray);
-            font-size: 0.9rem;
-        }
+    .btn-secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
 
-        .vital-card .value-display {
-            font-size: 5rem;
-            line-height: 1;
-            text-align: right;
-            margin-top: 10px;
-            font-weight: 900;
-        }
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
 
-        .vital-card .unit { font-size: 1rem; color: var(--text-gray); text-align: right; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
 
-        .card-pulse { border-left: 4px solid var(--num-pulse); }
-        .card-pulse .value-display { color: var(--num-pulse); }
-        
-        .card-bp { border-left: 4px solid var(--num-bp); }
-        .card-bp .value-display { color: var(--num-bp); }
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
 
-        .device-offline-overlay {
-            position: absolute;
-            top: 45px;
-            left: 10px;
-            right: 10px;
-            bottom: 10px;
-            background: rgba(10, 15, 13, 0.4);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            pointer-events: none;
-            z-index: 10;
-        }
+    th {
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
 
-        .device-offline-overlay h3 {
-            color: var(--alert-red);
-            background-color: rgba(17, 24, 21, 0.9);
-            padding: 10px 20px;
-            border: 1px dashed var(--alert-red);
-            letter-spacing: 2px;
-            font-size: 1.1rem;
-            margin-bottom: 10px;
-            text-align: center;
-        }
-
-        .system-muted {
-            filter: grayscale(0.5);
-            opacity: 0.4;
-        }
-
-        @media (max-width: 900px) {
-            .monitor-grid { grid-template-columns: 1fr; }
-            canvas { height: 300px; }
-        }
-    </style>
+    .table-wrap { overflow-x: auto; }
+  </style>
 </head>
 <body>
-
-    <div id="login-container">
-        <div class="login-card">
-            <h2>CENTRAL TELEMETRY</h2>
-            <p>Clinical Access Authorization</p>
-            
-            <div class="input-group">
-                <label>CLINICIAN ID / USERNAME</label>
-                <input type="text" id="username-input" placeholder="admin" value="admin">
-            </div>
-            
-            <div class="input-group">
-                <label>ACCESS PASSKEY</label>
-                <input type="password" id="password-input" placeholder="••••••••" value="12345">
-            </div>
-            
-            <button class="login-btn" onclick="validateAccess()">INITIALIZE MONITOR</button>
-            <div id="login-error">ACCESS DENIED: INVALID CLINICAL CREDENTIALS</div>
+  <div class="container">
+    <header>
+      <div>
+        <div class="brand-title">
+          <span class="pulse-dot offline" id="liveDot"></span>
+          REALTIME BP MONITOR
         </div>
-    </div>
+        <div class="subtitle">Continuous PTT Telemetry vs. Traditional Cuff Baseline — Chronic Hypertension Study</div>
+      </div>
+      <div class="status-pill" id="connStatus">Connecting to Firebase...</div>
+    </header>
 
-    <div id="main-dashboard">
-        <header>
-            <div class="system-title">
-                <h1>CRITICAL CARE TELEMETRY</h1>
-                <p>HARDWARE LINK ID: ESP32_DEVKIT_01</p>
-            </div>
-            <div id="hardware-status" class="status-badge">ESP32 OFFLINE</div>
-        </header>
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="card-label">Continuous BP (PTT)</div>
+        <div class="kpi-value" id="contBp">-- / -- <span style="font-size:1rem;">mmHg</span></div>
+        <div class="kpi-meta" id="contMeta">HR: -- bpm | PTT: -- ms</div>
+      </div>
 
-        <main class="monitor-grid">
-            <section class="waveform-container">
-                <div class="panel-label">ECG Lead II (Real-Time Trace Cascade)</div>
-                
-                <div id="offline-overlay" class="device-offline-overlay">
-                    <h3>WAITING FOR HARDWARE TELEMETRY DATA...</h3>
-                </div>
-                
-                <canvas id="ecgCanvas"></canvas>
-            </section>
+      <div class="card">
+        <div class="card-label">Traditional Cuff Baseline</div>
+        <div class="kpi-value violet" id="cuffBp">-- / -- <span style="font-size:1rem;">mmHg</span></div>
+        <div class="kpi-meta" id="cuffMeta">No paired cuff reading yet</div>
+      </div>
 
-            <section class="vitals-sidebar">
-                <div id="card-pulse" class="vital-card card-pulse system-muted">
-                    <div class="card-header">
-                        <span>HR / PR</span>
-                        <span>ECG Derived</span>
-                    </div>
-                    <div id="val-pulse" class="value-display">--</div>
-                    <div class="unit">BPM</div>
-                </div>
+      <div class="card">
+        <div class="card-label">Mean Abs. Error (SBP)</div>
+        <div class="kpi-value emerald" id="maeVal">-- <span style="font-size:1rem;">mmHg</span></div>
+        <div class="kpi-meta" id="sampleCount">0 paired comparisons</div>
+      </div>
 
-                <div id="card-bp" class="vital-card card-bp system-muted">
-                    <div class="card-header">
-                        <span>NIBP</span>
-                        <span>Hardware Package</span>
-                    </div>
-                    <div id="val-bp" class="value-display">--/--</div>
-                    <div class="unit">mmHg</div>
-                </div>
-            </section>
-        </main>
-    </div>
+      <div class="card">
+        <div class="card-label">Clinical Status</div>
+        <div class="kpi-value" id="clinicStatus">WAITING</div>
+        <div class="kpi-meta" id="lastSync">Last update: --</div>
+      </div>
+    </section>
 
-    <script>
-        // CRITICAL FAIL-SAFE: Completely intercept and suppress browser alert popups
-        window.alert = function(message) { 
-            console.warn("Suppressed browser popup alert: ", message); 
-        };
+    <section class="main-grid">
+      <div class="card chart-box">
+        <div class="action-bar">
+          <div class="card-label" style="margin:0;">Real-Time Continuous Trajectory vs. Cuff Points</div>
+          <span class="kpi-meta" style="margin:0;">Last 35 live samples</span>
+        </div>
+        <canvas id="bpChart"></canvas>
+      </div>
 
-        let database;
-        let canvas, ctx;
-        let currentX = 0;
-        let lastY = 0;
-        const targetSpeed = 2.5; 
-        let latestFirebaseEcg = 2048; 
-        let pointHistory = [];
-        let isDeviceOnline = false;
-        let listenersAttached = false;
+      <div class="card">
+        <div class="card-label">Log Traditional Cuff Reference</div>
+        <p class="kpi-meta" style="margin-top:0;">Enter your upper-arm cuff measurement taken alongside the continuous monitor.</p>
+        <div class="form-row">
+          <div class="input-pair">
+            <input type="number" id="cuffSbpInput" placeholder="SBP (mmHg)" min="60" max="260" />
+            <input type="number" id="cuffDbpInput" placeholder="DBP (mmHg)" min="40" max="160" />
+          </div>
+          <input type="text" id="cuffNoteInput" placeholder="Context (e.g., Morning Rest, Post-Walk)" />
+          <button class="btn-primary" onclick="saveCuffReading()">Record Paired Comparison</button>
+          <button class="btn-secondary" onclick="exportCsv()">Export Paired Logs (CSV)</button>
+        </div>
+      </div>
+    </section>
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyDxs2vaedG-cp39TkgRLjbdJIcXMlDth4Q",
-            authDomain: "blood-pressure-monitorin-2f4c5.firebaseapp.com",
-            databaseURL: "https://blood-pressure-monitorin-2f4c5-default-rtdb.asia-southeast1.firebasedatabase.app",
-            projectId: "blood-pressure-monitorin-2f4c5",
-            storageBucket: "blood-pressure-monitorin-2f4c5.firebasestorage.app",
-            messagingSenderId: "206648891688",
-            appId: "1:206648891688:web:82f6f64151c4568dfc581d"
-        };
+    <section class="card">
+      <div class="action-bar">
+        <div class="card-label" style="margin:0;">Paired Comparison Log (Continuous vs. Traditional Cuff)</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Continuous BP</th>
+              <th>Traditional Cuff</th>
+              <th>SBP Error</th>
+              <th>PTT</th>
+              <th>Context</th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody">
+            <tr><td colspan="6" style="color:var(--muted);">No paired comparisons recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 
-        function validateAccess() {
-            const user = document.getElementById('username-input').value;
-            const pass = document.getElementById('password-input').value;
-            const errorMsg = document.getElementById('login-error');
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDxs2vaedG-cp39TkgRLjbdJIcXMlDth4Q",
+      databaseURL: "https://blood-pressure-monitorin-2f4c5-default-rtdb.asia-southeast1.firebasedatabase.app"
+    };
 
-            if (user === "admin" && pass === "12345") {
-                document.getElementById('login-container').style.display = 'none';
-                document.getElementById('main-dashboard').style.display = 'block';
-                
-                setupGraphicsEngine();
-                initializeFirebaseStream();
-            } else {
-                errorMsg.style.display = 'block';
-                setTimeout(() => { errorMsg.style.display = 'none'; }, 4000);
-            }
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let currentLive = { sbp: 120, dbp: 80, hr: 72, ptt_ms: 0 };
+    let pairedRecords = [];
+
+    const ctx = document.getElementById("bpChart").getContext("2d");
+    const bpChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Continuous SBP",
+            data: [],
+            borderColor: "#38bdf8",
+            backgroundColor: "rgba(56, 189, 248, 0.12)",
+            borderWidth: 2,
+            tension: 0.3,
+            pointRadius: 2
+          },
+          {
+            label: "Continuous DBP",
+            data: [],
+            borderColor: "#34d399",
+            backgroundColor: "rgba(52, 211, 153, 0.08)",
+            borderWidth: 2,
+            tension: 0.3,
+            pointRadius: 2
+          },
+          {
+            label: "Traditional Cuff SBP",
+            data: [],
+            borderColor: "#fb7185",
+            backgroundColor: "#fb7185",
+            pointRadius: 6,
+            pointHoverRadius: 8,
+            showLine: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { labels: { color: "#cbd5e1" } } },
+        scales: {
+          y: {
+            min: 45,
+            max: 210,
+            grid: { color: "rgba(148, 163, 184, 0.12)" },
+            ticks: { color: "#94a3b8" }
+          },
+          x: {
+            grid: { display: false },
+            ticks: { color: "#94a3b8", maxTicksLimit: 8 }
+          }
         }
+      }
+    });
 
-        function setupGraphicsEngine() {
-            canvas = document.getElementById('ecgCanvas');
-            ctx = canvas.getContext('2d');
-            
-            resizeCanvas();
-            lastY = canvas.height / 2;
-            pointHistory = new Array(Math.ceil(canvas.width));
-            
-            window.addEventListener('resize', resizeCanvas);
+    db.ref(".info/connected").on("value", (snap) => {
+      const connected = snap.val() === true;
+      const dot = document.getElementById("liveDot");
+      const status = document.getElementById("connStatus");
+      if (connected) {
+        dot.classList.remove("offline");
+        status.textContent = "RTDB Connected";
+      } else {
+        dot.classList.add("offline");
+        status.textContent = "Reconnecting...";
+      }
+    });
 
-            ctx.fillStyle = '#050807';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            drawGridBackground();
-            
-            renderSweepTrace();
-        }
+    db.ref("/bp_study/continuous/live").on("value", (snap) => {
+      const d = snap.val();
+      if (!d) return;
+      currentLive = d;
 
-        function resizeCanvas() {
-            if (canvas) {
-                canvas.width = canvas.clientWidth || 800;
-                canvas.height = canvas.clientHeight || 450;
-            }
-        }
+      const sbp = Math.round(Number(d.sbp || 0));
+      const dbp = Math.round(Number(d.dbp || 0));
+      const hr = Number(d.hr || 0);
+      const ptt = Number(d.ptt_ms || 0);
 
-        function drawGridBackground() {
-            ctx.strokeStyle = '#14221c';
-            ctx.lineWidth = 1;
-            for (let x = 0; x < canvas.width; x += 25) {
-                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
-            }
-            for (let y = 0; y < canvas.height; y += 25) {
-                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
-            }
-        }
+      const bpEl = document.getElementById("contBp");
+      bpEl.innerHTML = `${sbp} / ${dbp} <span style="font-size:1rem;">mmHg</span>`;
 
-        function renderSweepTrace() {
-            if (canvas) {
-                const W = canvas.width;
-                const H = canvas.height;
-                const eraseWidth = 25; 
+      const statusEl = document.getElementById("clinicStatus");
+      if (sbp >= 140 || dbp >= 90) {
+        bpEl.className = "kpi-value rose";
+        statusEl.className = "kpi-value rose";
+        statusEl.textContent = "HYPERTENSIVE";
+      } else if (sbp >= 130 || dbp >= 80) {
+        bpEl.className = "kpi-value amber";
+        statusEl.className = "kpi-value amber";
+        statusEl.textContent = "ELEVATED";
+      } else {
+        bpEl.className = "kpi-value";
+        statusEl.className = "kpi-value emerald";
+        statusEl.textContent = "NORMAL";
+      }
 
-                ctx.fillStyle = '#050807';
-                ctx.fillRect(currentX, 0, eraseWidth, H);
+      document.getElementById("contMeta").textContent = `HR: ${hr} bpm | PTT: ${ptt} ms`;
+      const nowStr = new Date().toLocaleTimeString();
+      document.getElementById("lastSync").textContent = `Last update: ${nowStr}`;
 
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(currentX, 0, eraseWidth, H);
-                ctx.clip();
-                drawGridBackground();
-                ctx.restore();
+      if (bpChart.data.labels.length >= 35) {
+        bpChart.data.labels.shift();
+        bpChart.data.datasets[0].data.shift();
+        bpChart.data.datasets[1].data.shift();
+        bpChart.data.datasets[2].data.shift();
+      }
+      bpChart.data.labels.push(nowStr);
+      bpChart.data.datasets[0].data.push(sbp);
+      bpChart.data.datasets[1].data.push(dbp);
+      bpChart.data.datasets[2].data.push(null);
+      bpChart.update();
+    });
 
-                let currentSignal = isDeviceOnline ? latestFirebaseEcg : (2048 + (Math.random() - 0.5) * 8);
+    db.ref("/bp_study/traditional_cuff").limitToLast(50).on("value", (snap) => {
+      pairedRecords = [];
+      snap.forEach((child) => {
+        pairedRecords.push(child.val());
+      });
+      renderPairedStatsAndTable();
+    });
 
-                let targetY = H - ((currentSignal / 4095) * H);
-                let smoothY = lastY + (targetY - lastY) * 0.45;
+    function renderPairedStatsAndTable() {
+      const tbody = document.getElementById("logTableBody");
+      const countEl = document.getElementById("sampleCount");
+      const maeEl = document.getElementById("maeVal");
+      const cuffBpEl = document.getElementById("cuffBp");
+      const cuffMetaEl = document.getElementById("cuffMeta");
 
-                if (currentX > 0) {
-                    ctx.strokeStyle = isDeviceOnline ? 'var(--ecg-glow)' : 'var(--ecg-offline)';
-                    ctx.lineWidth = 2.5;
-                    ctx.shadowBlur = isDeviceOnline ? 5 : 0;
-                    ctx.shadowColor = 'var(--ecg-glow)';
-                    ctx.beginPath();
-                    ctx.moveTo(currentX - targetSpeed, pointHistory[Math.floor(currentX - targetSpeed)] || H/2);
-                    ctx.lineTo(currentX, smoothY);
-                    ctx.stroke();
-                    ctx.shadowBlur = 0;
-                }
+      countEl.textContent = `${pairedRecords.length} paired comparison${pairedRecords.length === 1 ? "" : "s"}`;
 
-                pointHistory[Math.floor(currentX)] = smoothY;
-                lastY = smoothY;
+      if (pairedRecords.length === 0) {
+        maeEl.innerHTML = `-- <span style="font-size:1rem;">mmHg</span>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No paired comparisons recorded yet.</td></tr>`;
+        return;
+      }
 
-                currentX += targetSpeed;
-                if (currentX >= W) currentX = 0;
-            }
-            requestAnimationFrame(renderSweepTrace);
-        }
+      const latest = pairedRecords[pairedRecords.length - 1];
+      cuffBpEl.innerHTML = `${latest.cuff_sbp} / ${latest.cuff_dbp} <span style="font-size:1rem;">mmHg</span>`;
+      cuffMetaEl.textContent = `Logged at ${latest.time_str || "--"}`;
 
-        function initializeFirebaseStream() {
-            if (typeof firebase === 'undefined') {
-                console.error("Firebase SDK script is missing or blocked.");
-                return;
-            }
+      const totalErr = pairedRecords.reduce((acc, item) => acc + Number(item.sbp_abs_error || 0), 0);
+      const mae = totalErr / pairedRecords.length;
+      maeEl.innerHTML = `${mae.toFixed(1)} <span style="font-size:1rem;">mmHg</span>`;
 
-            if (!firebase.apps.length) {
-                firebase.initializeApp(firebaseConfig);
-            }
+      tbody.innerHTML = [...pairedRecords].reverse().map((r) => `
+        <tr>
+          <td>${r.time_str || "--"}</td>
+          <td>${Math.round(r.paired_continuous_sbp)} / ${Math.round(r.paired_continuous_dbp)} mmHg</td>
+          <td>${r.cuff_sbp} / ${r.cuff_dbp} mmHg</td>
+          <td>${Number(r.sbp_abs_error).toFixed(1)} mmHg</td>
+          <td>${r.ptt_ms ?? "--"} ms</td>
+          <td>${r.note || "-"}</td>
+        </tr>
+      `).join("");
+    }
 
-            firebase.auth().onAuthStateChanged((user) => {
-                if (user) {
-                    database = firebase.database();
-                    if (!listenersAttached) {
-                        attachDataListeners();
-                        listenersAttached = true;
-                    }
-                } else {
-                    firebase.auth().signInAnonymously()
-                        .catch((error) => {
-                            const hardwareStatus = document.getElementById('hardware-status');
-                            hardwareStatus.innerText = "AUTH TIMEOUT";
-                            hardwareStatus.className = "status-badge cooldown";
-                            console.warn("Anonymous Auth Catch Block: ", error.message);
-                        });
-                }
-            });
-        }
+    function saveCuffReading() {
+      const cuffSbp = parseFloat(document.getElementById("cuffSbpInput").value);
+      const cuffDbp = parseFloat(document.getElementById("cuffDbpInput").value);
+      const note = document.getElementById("cuffNoteInput").value.trim();
 
-        function attachDataListeners() {
-            const hardwareStatus = document.getElementById('hardware-status');
-            const offlineOverlay = document.getElementById('offline-overlay');
-            const pulseDisplay = document.getElementById('val-pulse');
-            const bpDisplay = document.getElementById('val-bp');
-            const cardPulse = document.getElementById('card-pulse');
-            const cardBp = document.getElementById('card-bp');
+      if (isNaN(cuffSbp) || isNaN(cuffDbp)) {
+        alert("Please enter both Cuff SBP and Cuff DBP values.");
+        return;
+      }
 
-            // --- LISTEN DIRECTLY TO THE SYNCED STATUS NODE FROM ESP32 ---
-            database.ref('device_01/status').on('value', (snapshot) => {
-                const status = snapshot.val();
-                
-                if (status === "online") {
-                    isDeviceOnline = true;
-                    if (hardwareStatus.innerText !== "AUTH TIMEOUT") {
-                        hardwareStatus.innerText = "ESP32 ONLINE";
-                        hardwareStatus.className = "status-badge online";
-                    }
-                    offlineOverlay.style.display = 'none';
-                    cardPulse.classList.remove('system-muted');
-                    cardBp.classList.remove('system-muted');
-                } else {
-                    isDeviceOnline = false;
-                    if (hardwareStatus.innerText !== "AUTH TIMEOUT") {
-                        hardwareStatus.innerText = "ESP32 OFFLINE";
-                        hardwareStatus.className = "status-badge";
-                    }
-                    offlineOverlay.style.display = 'flex';
-                    cardPulse.classList.add('system-muted');
-                    cardBp.classList.add('system-muted');
-                    pulseDisplay.innerText = "--";
-                    bpDisplay.innerText = "--/--";
-                }
-            });
+      const contSbp = Number(currentLive.sbp || 0);
+      const contDbp = Number(currentLive.dbp || 0);
+      const absErr = Math.abs(contSbp - cuffSbp);
+      const timeStr = new Date().toLocaleTimeString();
 
-            // ECG Value Live Stream Trace
-            database.ref('device_01/liveValue').on('value', (snapshot) => {
-                const val = snapshot.val();
-                if (val !== null) {
-                    latestFirebaseEcg = val;
-                }
-            });
+      const lastIdx = bpChart.data.datasets[2].data.length - 1;
+      if (lastIdx >= 0) {
+        bpChart.data.datasets[2].data[lastIdx] = cuffSbp;
+        bpChart.update();
+      }
 
-            // Vitals Packets Stream Listener
-            database.ref('device_01/blood_pressure').on('value', (snapshot) => {
-                const data = snapshot.val();
-                if (data && isDeviceOnline) {
-                    pulseDisplay.innerText = data.pulse || '--';
-                    if (data.systolic && data.diastolic) {
-                        bpDisplay.innerText = `${data.systolic}/${data.diastolic}`;
-                    }
-                }
-            });
-        }
-    </script>
+      db.ref("/bp_study/traditional_cuff").push({
+        time_str: timeStr,
+        cuff_sbp: cuffSbp,
+        cuff_dbp: cuffDbp,
+        paired_continuous_sbp: contSbp,
+        paired_continuous_dbp: contDbp,
+        sbp_abs_error: absErr,
+        ptt_ms: Number(currentLive.ptt_ms || 0),
+        note: note,
+        timestamp: firebase.database.ServerValue.TIMESTAMP
+      });
+
+      document.getElementById("cuffSbpInput").value = "";
+      document.getElementById("cuffDbpInput").value = "";
+      document.getElementById("cuffNoteInput").value = "";
+    }
+
+    function exportCsv() {
+      if (pairedRecords.length === 0) {
+        alert("No paired logs available to export.");
+        return;
+      }
+      const headers = ["Time", "Continuous_SBP", "Continuous_DBP", "Cuff_SBP", "Cuff_DBP", "SBP_Abs_Error", "PTT_ms", "Note"];
+      const rows = pairedRecords.map((r) => [
+        `"${r.time_str || ""}"`,
+        r.paired_continuous_sbp,
+        r.paired_continuous_dbp,
+        r.cuff_sbp,
+        r.cuff_dbp,
+        r.sbp_abs_error,
+        r.ptt_ms ?? "",
+        `"${(r.note || "").replace(/"/g, '""')}"`
+      ].join(","));
+
+      const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "bp_comparative_study_logs.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
 </body>
 </html>
