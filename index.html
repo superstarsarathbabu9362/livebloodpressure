@@ -142,15 +142,20 @@
       grid-template-columns: 2fr 1fr;
       gap: 18px;
       margin-bottom: 20px;
+      align-items: start;
     }
 
     @media (max-width: 900px) {
       .main-grid { grid-template-columns: 1fr; }
     }
 
-    .chart-box {
+    /* Fixed-height wrapper prevents Chart.js infinite vertical stretching */
+    .chart-wrapper {
       position: relative;
-      min-height: 320px;
+      width: 100%;
+      height: 300px;
+      max-height: 300px;
+      overflow: hidden;
     }
 
     .form-row {
@@ -273,12 +278,14 @@
     </section>
 
     <section class="main-grid">
-      <div class="card chart-box">
+      <div class="card">
         <div class="action-bar">
           <div class="card-label" style="margin:0;">Real-Time Continuous Trajectory vs. Cuff Points</div>
-          <span class="kpi-meta" style="margin:0;">Last 35 live samples</span>
+          <span class="kpi-meta" style="margin:0;">Last 30 live samples</span>
         </div>
-        <canvas id="bpChart"></canvas>
+        <div class="chart-wrapper">
+          <canvas id="bpChart"></canvas>
+        </div>
       </div>
 
       <div class="card">
@@ -370,6 +377,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
         interaction: { mode: "index", intersect: false },
         plugins: { legend: { labels: { color: "#cbd5e1" } } },
         scales: {
@@ -381,7 +389,7 @@
           },
           x: {
             grid: { display: false },
-            ticks: { color: "#94a3b8", maxTicksLimit: 8 }
+            ticks: { color: "#94a3b8", maxTicksLimit: 7 }
           }
         }
       }
@@ -432,7 +440,7 @@
       const nowStr = new Date().toLocaleTimeString();
       document.getElementById("lastSync").textContent = `Last update: ${nowStr}`;
 
-      if (bpChart.data.labels.length >= 35) {
+      if (bpChart.data.labels.length >= 30) {
         bpChart.data.labels.shift();
         bpChart.data.datasets[0].data.shift();
         bpChart.data.datasets[1].data.shift();
@@ -442,7 +450,7 @@
       bpChart.data.datasets[0].data.push(sbp);
       bpChart.data.datasets[1].data.push(dbp);
       bpChart.data.datasets[2].data.push(null);
-      bpChart.update();
+      bpChart.update("none");
     });
 
     db.ref("/bp_study/traditional_cuff").limitToLast(50).on("value", (snap) => {
@@ -506,7 +514,7 @@
       const lastIdx = bpChart.data.datasets[2].data.length - 1;
       if (lastIdx >= 0) {
         bpChart.data.datasets[2].data[lastIdx] = cuffSbp;
-        bpChart.update();
+        bpChart.update("none");
       }
 
       db.ref("/bp_study/traditional_cuff").push({
