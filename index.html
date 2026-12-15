@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Realtime BP Monitor — Continuous vs. Traditional Care</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --border: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --violet: #a78bfa;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #132238 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(135deg, #172554 0%, var(--panel) 70%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pulse-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+      animation: pulse 1.4s infinite;
+    }
+
+    .pulse-dot.offline {
+      background: var(--rose);
+      box-shadow: 0 0 10px var(--rose);
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .status-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--cyan);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .kpi-value {
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--cyan);
+    }
+
+    .kpi-value.violet { color: var(--violet); }
+    .kpi-value.emerald { color: var(--emerald); }
+    .kpi-value.amber { color: var(--amber); }
+    .kpi-value.rose { color: var(--rose); }
+
+    .kpi-meta {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 18px;
+      margin-bottom: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Fixed-height wrapper prevents Chart.js infinite vertical stretching */
+    .chart-wrapper {
+      position: relative;
+      width: 100%;
+      height: 300px;
+      max-height: 300px;
+      overflow: hidden;
+    }
+
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .input-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input:focus { border-color: var(--cyan); }
+
+    button {
+      padding: 10px 14px;
+      border-radius: 9px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    button:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .table-wrap { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="brand-title">
+          <span class="pulse-dot offline" id="liveDot"></span>
+          REALTIME BP MONITOR
+        </div>
+        <div class="subtitle">Continuous PTT Telemetry vs. Traditional Cuff Baseline — Chronic Hypertension Study</div>
+      </div>
+      <div class="status-pill" id="connStatus">Connecting to Firebase...</div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="card-label">Continuous BP (PTT)</div>
+        <div class="kpi-value" id="contBp">120 / 80 <span style="font-size:1rem;">mmHg</span></div>
+        <div class="kpi-meta" id="contMeta">HR: 72 bpm | PTT: 833 ms</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Traditional Cuff Baseline</div>
+        <div class="kpi-value violet" id="cuffBp">120 / 80 <span style="font-size:1rem;">mmHg</span></div>
+        <div class="kpi-meta" id="cuffMeta">Default baseline (awaiting cuff log)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Mean Abs. Error (SBP)</div>
+        <div class="kpi-value emerald" id="maeVal">0.0 <span style="font-size:1rem;">mmHg</span></div>
+        <div class="kpi-meta" id="sampleCount">0 paired comparisons</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Clinical Status</div>
+        <div class="kpi-value emerald" id="clinicStatus">NORMAL</div>
+        <div class="kpi-meta" id="lastSync">Last update: Standby</div>
+      </div>
+    </section>
+
+    <section class="main-grid">
+      <div class="card">
+        <div class="action-bar">
+          <div class="card-label" style="margin:0;">Real-Time Continuous Trajectory vs. Cuff Points</div>
+          <span class="kpi-meta" style="margin:0;">Last 30 live samples</span>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="bpChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Log Traditional Cuff Reference</div>
+        <p class="kpi-meta" style="margin-top:0;">Enter your upper-arm cuff measurement taken alongside the continuous monitor.</p>
+        <div class="form-row">
+          <div class="input-pair">
+            <input type="number" id="cuffSbpInput" placeholder="SBP (mmHg)" min="60" max="260" />
+            <input type="number" id="cuffDbpInput" placeholder="DBP (mmHg)" min="40" max="160" />
+          </div>
+          <input type="text" id="cuffNoteInput" placeholder="Context (e.g., Morning Rest, Post-Walk)" />
+          <button class="btn-primary" onclick="saveCuffReading()">Record Paired Comparison</button>
+          <button class="btn-secondary" onclick="exportCsv()">Export Paired Logs (CSV)</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="action-bar">
+        <div class="card-label" style="margin:0;">Paired Comparison Log (Continuous vs. Traditional Cuff)</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Continuous BP</th>
+              <th>Traditional Cuff</th>
+              <th>SBP Error</th>
+              <th>PTT</th>
+              <th>Context</th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody">
+            <tr><td colspan="6" style="color:var(--muted);">No paired comparisons recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDxs2vaedG-cp39TkgRLjbdJIcXMlDth4Q",
+      authDomain: "blood-pressure-monitorin-2f4c5.firebaseapp.com",
+      databaseURL: "https://blood-pressure-monitorin-2f4c5-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "blood-pressure-monitorin-2f4c5",
+      storageBucket: "blood-pressure-monitorin-2f4c5.firebasestorage.app",
+      messagingSenderId: "206648891688",
+      appId: "1:206648891688:web:82f6f64151c4568dfc581d"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let currentLive = { sbp: 120, dbp: 80, hr: 72, ptt_ms: 833 };
+    let pairedRecords = [];
+
+    const ctx = document.getElementById("bpChart").getContext("2d");
+    const bpChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Continuous SBP",
+            data: [],
+            borderColor: "#38bdf8",
+            backgroundColor: "rgba(56, 189, 248, 0.12)",
+            borderWidth: 2,
+            tension: 0.3,
+            pointRadius: 2
+          },
+          {
+            label: "Continuous DBP",
+            data: [],
+            borderColor: "#34d399",
+            backgroundColor: "rgba(52, 211, 153, 0.08)",
+            borderWidth: 2,
+            tension: 0.3,
+            pointRadius: 2
+          },
+          {
+            label: "Traditional Cuff SBP",
+            data: [],
+            borderColor: "#fb7185",
+            backgroundColor: "#fb7185",
+            pointRadius: 6,
+            pointHoverRadius: 8,
+            showLine: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { labels: { color: "#cbd5e1" } } },
+        scales: {
+          y: {
+            min: 45,
+            max: 210,
+            grid: { color: "rgba(148, 163, 184, 0.12)" },
+            ticks: { color: "#94a3b8" }
+          },
+          x: {
+            grid: { display: false },
+            ticks: { color: "#94a3b8", maxTicksLimit: 7 }
+          }
+        }
+      }
+    });
+
+    function applyTelemetry(d) {
+      if (!d || typeof d !== "object") return;
+
+      const sbp = Math.round(Number(d.sbp ?? currentLive.sbp ?? 120));
+      const dbp = Math.round(Number(d.dbp ?? currentLive.dbp ?? 80));
+      const hr = Number(d.hr ?? currentLive.hr ?? 72);
+      const ptt = Number(d.ptt_ms ?? d.rr_ms ?? currentLive.ptt_ms ?? 833);
+
+      currentLive = { sbp, dbp, hr, ptt_ms: ptt };
+
+      const bpEl = document.getElementById("contBp");
+      bpEl.innerHTML = `${sbp} / ${dbp} <span style="font-size:1rem;">mmHg</span>`;
+
+      const statusEl = document.getElementById("clinicStatus");
+      if (sbp >= 140 || dbp >= 90) {
+        bpEl.className = "kpi-value rose";
+        statusEl.className = "kpi-value rose";
+        statusEl.textContent = "HYPERTENSIVE";
+      } else if (sbp >= 130 || dbp >= 80) {
+        bpEl.className = "kpi-value amber";
+        statusEl.className = "kpi-value amber";
+        statusEl.textContent = "ELEVATED";
+      } else {
+        bpEl.className = "kpi-value";
+        statusEl.className = "kpi-value emerald";
+        statusEl.textContent = "NORMAL";
+      }
+
+      document.getElementById("contMeta").textContent = `HR: ${hr} bpm | PTT: ${ptt} ms`;
+      const nowStr = d.timestamp
+        ? new Date(Number(d.timestamp)).toLocaleTimeString()
+        : new Date().toLocaleTimeString();
+      document.getElementById("lastSync").textContent = `Last update: ${nowStr}`;
+
+      if (bpChart.data.labels.length >= 30) {
+        bpChart.data.labels.shift();
+        bpChart.data.datasets[0].data.shift();
+        bpChart.data.datasets[1].data.shift();
+        bpChart.data.datasets[2].data.shift();
+      }
+      bpChart.data.labels.push(nowStr);
+      bpChart.data.datasets[0].data.push(sbp);
+      bpChart.data.datasets[1].data.push(dbp);
+      bpChart.data.datasets[2].data.push(null);
+      bpChart.update("none");
+    }
+
+    db.ref(".info/connected").on("value", (snap) => {
+      const connected = snap.val() === true;
+      const dot = document.getElementById("liveDot");
+      const status = document.getElementById("connStatus");
+      if (connected) {
+        dot.classList.remove("offline");
+        status.textContent = "RTDB Connected";
+      } else {
+        dot.classList.add("offline");
+        status.textContent = "Reconnecting...";
+      }
+    });
+
+    db.ref("/bp_study/continuous/live").on("value", (snap) => {
+      const d = snap.val();
+      if (d) {
+        applyTelemetry(d);
+      } else {
+        db.ref("/bp_study/continuous/history").limitToLast(1).once("value", (histSnap) => {
+          histSnap.forEach((child) => applyTelemetry(child.val()));
+        });
+      }
+    });
+
+    db.ref("/bp_study/traditional_cuff").limitToLast(50).on("value", (snap) => {
+      pairedRecords = [];
+      snap.forEach((child) => {
+        pairedRecords.push(child.val());
+      });
+      renderPairedStatsAndTable();
+    });
+
+    function renderPairedStatsAndTable() {
+      const tbody = document.getElementById("logTableBody");
+      const countEl = document.getElementById("sampleCount");
+      const maeEl = document.getElementById("maeVal");
+      const cuffBpEl = document.getElementById("cuffBp");
+      const cuffMetaEl = document.getElementById("cuffMeta");
+
+      countEl.textContent = `${pairedRecords.length} paired comparison${pairedRecords.length === 1 ? "" : "s"}`;
+
+      if (pairedRecords.length === 0) {
+        cuffBpEl.innerHTML = `120 / 80 <span style="font-size:1rem;">mmHg</span>`;
+        cuffMetaEl.textContent = "Default baseline (awaiting cuff log)";
+        maeEl.innerHTML = `0.0 <span style="font-size:1rem;">mmHg</span>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No paired comparisons recorded yet.</td></tr>`;
+        return;
+      }
+
+      const latest = pairedRecords[pairedRecords.length - 1];
+      cuffBpEl.innerHTML = `${latest.cuff_sbp} / ${latest.cuff_dbp} <span style="font-size:1rem;">mmHg</span>`;
+      cuffMetaEl.textContent = `Logged at ${latest.time_str || "--"}`;
+
+      const totalErr = pairedRecords.reduce((acc, item) => acc + Number(item.sbp_abs_error || 0), 0);
+      const mae = totalErr / pairedRecords.length;
+      maeEl.innerHTML = `${mae.toFixed(1)} <span style="font-size:1rem;">mmHg</span>`;
+
+      tbody.innerHTML = [...pairedRecords].reverse().map((r) => `
+        <tr>
+          <td>${r.time_str || "--"}</td>
+          <td>${Math.round(r.paired_continuous_sbp ?? 120)} / ${Math.round(r.paired_continuous_dbp ?? 80)} mmHg</td>
+          <td>${r.cuff_sbp} / ${r.cuff_dbp} mmHg</td>
+          <td>${Number(r.sbp_abs_error || 0).toFixed(1)} mmHg</td>
+          <td>${r.ptt_ms ?? r.rr_ms ?? 833} ms</td>
+          <td>${r.note || "-"}</td>
+        </tr>
+      `).join("");
+    }
+
+    function saveCuffReading() {
+      const cuffSbp = parseFloat(document.getElementById("cuffSbpInput").value);
+      const cuffDbp = parseFloat(document.getElementById("cuffDbpInput").value);
+      const note = document.getElementById("cuffNoteInput").value.trim();
+
+      if (isNaN(cuffSbp) || isNaN(cuffDbp)) {
+        alert("Please enter both Cuff SBP and Cuff DBP values.");
+        return;
+      }
+
+      const contSbp = Number(currentLive.sbp ?? 120);
+      const contDbp = Number(currentLive.dbp ?? 80);
+      const absErr = Math.abs(contSbp - cuffSbp);
+      const timeStr = new Date().toLocaleTimeString();
+
+      const lastIdx = bpChart.data.datasets[2].data.length - 1;
+      if (lastIdx >= 0) {
+        bpChart.data.datasets[2].data[lastIdx] = cuffSbp;
+        bpChart.update("none");
+      }
+
+      db.ref("/bp_study/traditional_cuff").push({
+        time_str: timeStr,
+        cuff_sbp: cuffSbp,
+        cuff_dbp: cuffDbp,
+        paired_continuous_sbp: contSbp,
+        paired_continuous_dbp: contDbp,
+        sbp_abs_error: absErr,
+        ptt_ms: Number(currentLive.ptt_ms ?? currentLive.rr_ms ?? 833),
+        note: note,
+        timestamp: firebase.database.ServerValue.TIMESTAMP
+      });
+
+      document.getElementById("cuffSbpInput").value = "";
+      document.getElementById("cuffDbpInput").value = "";
+      document.getElementById("cuffNoteInput").value = "";
+    }
+
+    function exportCsv() {
+      if (pairedRecords.length === 0) {
+        alert("No paired logs available to export.");
+        return;
+      }
+      const headers = ["Time", "Continuous_SBP", "Continuous_DBP", "Cuff_SBP", "Cuff_DBP", "SBP_Abs_Error", "PTT_ms", "Note"];
+      const rows = pairedRecords.map((r) => [
+        `"${r.time_str || ""}"`,
+        r.paired_continuous_sbp ?? 120,
+        r.paired_continuous_dbp ?? 80,
+        r.cuff_sbp,
+        r.cuff_dbp,
+        r.sbp_abs_error ?? 0,
+        r.ptt_ms ?? r.rr_ms ?? 833,
+        `"${(r.note || "").replace(/"/g, '""')}"`
+      ].join(","));
+
+      const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "bp_comparative_study_logs.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
